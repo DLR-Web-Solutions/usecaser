@@ -1,0 +1,107 @@
+# AI Coding Agent Rules (Cursor / Copilot)
+
+> **SSOT for coding rules.** Project facts: `docs/00-context/project.md`. Detail: `docs/04-standards/`. Prefer those docs over expanding this file.
+
+## Agent Workflow (mandatory)
+
+```
+UNDERSTAND → INSPECT → PLAN → TEST (red) → IMPLEMENT (green) → REFACTOR → VERIFY → REVIEW → DOCUMENT
+```
+
+1. **UNDERSTAND** — Read `docs/00-context/project.md` and relevant product/feature docs.
+2. **INSPECT** — Search `src/` and existing patterns; reuse before inventing.
+3. **PLAN** — Brief plan for non-trivial work (files + tests). No speculative architecture.
+4. **TEST (red)** — Write/update the smallest test that expresses the desired behavior. Run it and confirm it fails for the right reason.
+5. **IMPLEMENT (green)** — Write the minimal production code that makes the failing test pass. No extra behavior.
+6. **REFACTOR** — Clean up while keeping the suite green.
+7. **VERIFY** — Run `bun run verify` (or `bash bin/verify.sh`). Incomplete until it passes.
+8. **REVIEW** — Diff for unrelated edits, secrets, weakened security, invented APIs/schemas.
+9. **DOCUMENT** — Update project context / feature docs whenever a change makes them untrue. The `commit-msg` hook runs `bin/docs-check`: business paths (`src/`, `deploy/`, `bin/`, `scripts/`, `.github/workflows/`) require a `docs/` change. `[no-docs]` in the commit message (with the reason in the body) is the only escape.
+
+### Test-driven development (mandatory)
+
+**RED → GREEN → REFACTOR, always.** No production behavior exists without a test that failed first.
+
+- **Bug fixes:** write a failing regression test before touching production code.
+- **Refactors:** existing tests must stay green; add characterization tests first when coverage is missing.
+- **Exceptions only:** throwaway spikes, pure docs/config, or genuinely untestable glue. State the exception; convert a spike to TDD before keeping it.
+- If a test is hard to write, redesign the seam (dependency injection, smaller functions) instead of skipping TDD.
+
+### Subagents
+
+- Spawn subagents when a task is large or splits into many independent pieces.
+- Each subagent runs **only the tests related to its own changes**—never the full suite. The parent agent runs `bun run verify` once at the end.
+- Give each subagent its scope, files, and relevant test command; avoid overlapping edits.
+
+### Hard prohibitions
+
+- Do not modify unrelated code or introduce unnecessary dependencies.
+- Do not rewrite working systems without a concrete reason.
+- Do not invent APIs, routes, or DB structures that contradict docs/schema.
+- Do not write production behavior before a failing test exists (see TDD exceptions).
+- Do not skip tests for meaningful changes or claim success without verification.
+- Do not weaken security to make a test pass.
+- JS/TS: use **Bun** (`bun` / `bunx`), not npm/yarn/pnpm, unless the user asks otherwise.
+- Do not instruct anyone to install `@latest` / floating “latest” versions.
+
+### Completion checklist
+
+- Inspect before coding; reuse existing modules.
+- TDD: failing test first, then minimal implementation, then refactor.
+- Run narrow tests, then `bun run verify`.
+- Review `git diff`; never commit `.env` secrets.
+
+## Defaults vs requirements
+
+| Topic | Strength | Guidance |
+| :---- | :------- | :------- |
+| Test-driven development | **Required** | RED → GREEN → REFACTOR; failing test precedes production behavior |
+| Bun (JS/TS) | **Required** for JS/TS apps from this kit | Lockfile = source of truth |
+| Zod validation (JS/TS) | **Required** | Env, forms, APIs; LLM output → Zod |
+| `src/<surface>/` layout | **Required** | e.g. `src/client`, `src/server` |
+| Controllers → services → repositories | **Default** for backends | Adapt names to the framework; keep the separation |
+| Prisma (JS/TS) / Eloquent (Laravel) | **Default** ORM | Override only with a documented reason |
+| Axios (browser API client) | **Default** | Shared instance; avoid raw `fetch` for app APIs unless constrained |
+| Docker Compose + Dockerfile | **Conditional** | Use when DB/workers/container deploy help; never add Compose only to satisfy a rule. If compose **builds** an image, ship Dockerfile + HTTP `/health` probe (not `bun --version`) |
+| Husky + lint-staged | **Required** for JS/TS | `.husky/pre-commit` → `bunx lint-staged` |
+| Mobile-first granular UI + loading states | **Required** for UI work | a11y attributes on interactive UI |
+| UI tokens, primitives, kitchen sink | **Required** for UI work | One theme file; pages compose `src/client/components/ui/`; `/kitchen-sink` renders those primitives. `docs/04-standards/ui-architecture.md`. Skill: `.cursor/skills/ui-kitchen-sink/SKILL.md` and `.claude/skills/ui-kitchen-sink/SKILL.md` |
+
+## Standing rules (short)
+
+1. Verify existing types in `src/` before creating new ones.
+2. Read `docs/04-standards/coding-guidelines.md` for TypeScript/format detail.
+3. ES modules only (no CommonJS `require`).
+4. React forms: `noValidate` + react-hook-form + Zod (no native HTML constraint validation).
+5. Server-side authz always; never UI-only security.
+6. Prefer scripts in `docs/04-standards/automation.md` / `bin/` over ad-hoc command chains.
+7. UI: one token file and shared primitives; the kitchen sink imports and renders them. Apply a design to tokens and primitives first — a sink-only restyle is incomplete. `docs/04-standards/ui-architecture.md`; rule `.cursor/rules/ui-kitchen-sink.mdc`; skills `.cursor/skills/ui-kitchen-sink/SKILL.md` and `.claude/skills/ui-kitchen-sink/SKILL.md`.
+8. Git author for this repo: `Joshua <dev.joshuadolor@gmail.com>` on every commit (see `docs/04-standards/git-conventions.md`).
+9. Forms: always require CSRF protection on state-changing requests.
+10. Flickering issues: fix the root cause (timing/state/layout); never paper over with `setTimeout(..., 0)`.
+11. Always practice **DRY** (consolidate repetition; refactor on the third occurrence) and **KISS** (explicit, simple code over clever abstraction).
+
+## Versions & dependencies
+
+> Prefer versions already declared by the project and lockfile. Upgrade deliberately, check compatibility, and verify with `bun run verify`.
+
+- When **adding** a dependency: choose an explicit **stable** release (no alpha/beta/rc/canary/`@latest` unless the user asks), pin a sensible range, update the lockfile.
+- When **changing** an existing dependency: bump intentionally, check compatibility, run verify.
+- Never use `@latest` in docs, MCP configs, Docker tags for app deps, or agent instructions.
+- Prefer fewer dependencies; do not add a package if the runtime or an existing dep already solves it.
+
+## Security (priority #1)
+
+- No hardcoded secrets; `.env` only; never log tokens/passwords/card data.
+- Validate/sanitize all external input (Zod / Form Requests).
+- Safe cookies (HttpOnly, Secure in prod, SameSite), HTTPS, tight CORS/CSP when serving browsers.
+
+## Structure
+
+- High file granularity; domain-nest crowded folders (`repositories/billing/…`).
+- Centralized error handling (framework middleware / error boundaries).
+- Codify repeatable shell workflows into `bin/*.sh` and register them in `docs/04-standards/automation.md`.
+
+## Init
+
+When the user types `/init` or “initialize project”, follow `prompts/00-init-project.md` immediately (do not invent a parallel init flow). `bin/init.sh` only replaces `Usecaser` placeholders.

@@ -1,0 +1,54 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local SQLite database files
+data/*.sqlite
+data/*.sqlite-*
+*.sqlite
+*.sqlite-*
+
+# Dependencies
+node_modules/
+vendor/
+.pnp
+.pnp.js
+
+# Build / output
+dist/
+build/
+out/
+public/build/
+.next/
+.nuxt/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Logs & debug
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+bun-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+
+# Test / cache
+.cache/
+.eslintcache
+.prettiercache
+playwright-report/
+test-results/
+blob-report/
+
+# Docker
+postgres_data/
